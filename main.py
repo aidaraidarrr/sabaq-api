@@ -1,11 +1,19 @@
-import os, time, hmac, hashlib, sqlite3
+import os
+import time
+import hmac
+import hashlib
+import sqlite3
+import secrets
+import base64
+
 from fastapi import FastAPI, HTTPException, Header, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ADMIN_LOGIN = os.getenv("ADMIN_LOGIN", "admin")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")  # ӨЗГЕРТІҢІЗ!
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "admin123")
 SECRET = os.getenv("SECRET_KEY", "change-me-please")
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB = os.getenv("DB_PATH", os.path.join(BASE, "sabaq.db"))
 
@@ -20,9 +28,25 @@ def db():
 
 def init():
     with db() as c:
-        c.execute("""CREATE TABLE IF NOT EXISTS lessons(
-            id INTEGER PRIMARY KEY AUTOINCREMENT, subject TEXT, grp TEXT,
-            room TEXT, teacher TEXT, day INTEGER, start TEXT, end TEXT, color TEXT)""")
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS lessons(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject TEXT, grp TEXT, room TEXT,
+            teacher TEXT, day INTEGER,
+            start TEXT, end TEXT, color TEXT
+        )
+        """)
+
+        c.execute("""
+        CREATE TABLE IF NOT EXISTS users(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            fullname TEXT NOT NULL,
+            login TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL
+        )
+        """)
+
         if c.execute("SELECT COUNT(*) FROM lessons").fetchone()[0] == 0:
             demo = [
                 ("Математика", "ИС-21", "305", "Әлиев А.", 0, "09:00", "10:30", "#0b7a75"),
@@ -31,10 +55,21 @@ def init():
                 ("Дерекқорлар", "ИС-22", "220", "Қасымов Е.", 1, "10:00", "11:30", "#7c3aed"),
                 ("Физика", "ИС-22", "401", "Омарова Г.", 3, "13:00", "14:30", "#b45309"),
             ]
-            c.executemany("INSERT INTO lessons(subject,grp,room,teacher,day,start,end,color) VALUES(?,?,?,?,?,?,?,?)", demo)
+
+            c.executemany(
+                """INSERT INTO lessons
+                (subject,grp,room,teacher,day,start,end,color)
+                VALUES(?,?,?,?,?,?,?,?)""", demo
+            )
 
 
 init()
+
+
+class Register(BaseModel):
+    fullname: str = Field(min_length=2, max_length=100)
+    login: str = Field(min_length=3, max_length=30)
+    password: str = Field(min_length=8, max_length=100)
 
 
 class Login(BaseModel):
@@ -53,81 +88,241 @@ class Lesson(BaseModel):
     color: str = Field(default="#0b7a75", pattern=r"^#[0-9a-fA-F]{6}$")
 
 
-def sign(exp: str) -> str:
-    return hmac.new(SECRET.encode(), exp.encode(), hashlib.sha256).hexdigest()
+def password_hash(password, salt):
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode(),
+        salt.encode(),
+        200000
+    ).hex()
 
 
-def make_token() -> str:
+def make_token(uid, role):
     exp = str(int(time.time()) + 8 * 3600)
-    return exp + "." + sign(exp)
+    payload = f"{uid}:{role}:{exp}"
+    encoded = base64.urlsafe_b64encode(
+        payload.encode()
+    ).decode().rstrip("=")
+
+    sig = hmac.new(
+        SECRET.encode(),
+        encoded.encode(),
+        hashlib.sha256
+    ).hexdigest()
+
+    return encoded + "." + sig
 
 
-def valid(token: str) -> bool:
+def valid(token):
     try:
-        exp, sig = token.split(".")
-        return hmac.compare_digest(sig, sign(exp)) and int(exp) > time.time()
+        encoded, sig = token.split(".")
+        expected = hmac.new(
+            SECRET.encode(),
+            encoded.encode(),
+            hashlib.sha256
+        ).hexdigest()
+
+        if not hmac.compare_digest(sig, expected):
+            return None
+
+        decoded = base64.urlsafe_b64decode(
+            encoded + "=" * (-len(encoded) % 4)
+        ).decode()
+
+        uid, role, exp = decoded.split(":")
+
+        if int(exp) <= time.time():
+            return None
+
+        if role not in ("admin", "student"):
+            return None
+
+        return {"uid": int(uid), "role": role}
+
     except Exception:
-        return False
+        return None
 
 
-def need_admin(authorization: str):
-    if not authorization.startswith("Bearer ") or not valid(authorization[7:]):
-        raise HTTPException(401, "Кіру керек. Әкімші ретінде кіріңіз.")
+def current_user(authorization):
+    if not authorization.startswith("Bearer "):
+        raise HTTPException(401, "Жүйеге кіру керек")
+
+    user = valid(authorization[7:])
+
+    if not user:
+        raise HTTPException(401, "Сессия аяқталды. Қайта кіріңіз")
+
+    return user
+
+
+def need_admin(authorization):
+    user = current_user(authorization)
+
+    if user["role"] != "admin":
+        raise HTTPException(403, "Бұл әрекет тек әкімшіге арналған")
 
 
 def row(r):
-    return {"id": r["id"], "subject": r["subject"], "group": r["grp"], "room": r["room"],
-            "teacher": r["teacher"], "day": r["day"], "start": r["start"], "end": r["end"], "color": r["color"]}
+    return {
+        "id": r["id"],
+        "subject": r["subject"],
+        "group": r["grp"],
+        "room": r["room"],
+        "teacher": r["teacher"],
+        "day": r["day"],
+        "start": r["start"],
+        "end": r["end"],
+        "color": r["color"]
+    }
 
 
-def check_time(d: Lesson):
+def check_time(d):
     if d.end <= d.start:
-        raise HTTPException(422, "Аяқталу уақыты басталудан кейін болуы керек.")
+        raise HTTPException(
+            422,
+            "Аяқталу уақыты басталу уақытынан кейін болуы керек"
+        )
+
+
+@app.post("/api/register")
+def register(d: Register):
+    fullname = d.fullname.strip()
+    username = d.login.strip().lower()
+
+    if not fullname or not username:
+        raise HTTPException(400, "Барлық өрісті толтырыңыз")
+
+    salt = secrets.token_hex(16)
+    hashed = password_hash(d.password, salt)
+
+    try:
+        with db() as c:
+            cur = c.execute(
+                """INSERT INTO users(fullname,login,password_hash,salt)
+                VALUES(?,?,?,?)""",
+                (fullname, username, hashed, salt)
+            )
+            uid = cur.lastrowid
+
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Бұл логин бұрын тіркелген")
+
+    return {
+        "token": make_token(uid, "student"),
+        "role": "student"
+    }
 
 
 @app.post("/api/login")
 def login(d: Login):
-    ok = hmac.compare_digest(d.login.encode(), ADMIN_LOGIN.encode()) and \
-         hmac.compare_digest(d.password.encode(), ADMIN_PASSWORD.encode())
-    if not ok:
-        raise HTTPException(401, "Логин немесе құпия сөз қате")
-    return {"token": make_token()}
+    if (
+        hmac.compare_digest(d.login, ADMIN_LOGIN)
+        and hmac.compare_digest(d.password, ADMIN_PASSWORD)
+    ):
+        return {
+            "token": make_token(0, "admin"),
+            "role": "admin"
+        }
+
+    with db() as c:
+        user = c.execute(
+            "SELECT * FROM users WHERE login=?",
+            (d.login.strip().lower(),)
+        ).fetchone()
+
+    if not user:
+        raise HTTPException(401, "Логин немесе құпиясөз қате")
+
+    hashed = password_hash(d.password, user["salt"])
+
+    if not hmac.compare_digest(
+        hashed, user["password_hash"]
+    ):
+        raise HTTPException(401, "Логин немесе құпиясөз қате")
+
+    return {
+        "token": make_token(user["id"], "student"),
+        "role": "student"
+    }
 
 
 @app.get("/api/lessons")
 def list_lessons():
     with db() as c:
-        return [row(r) for r in c.execute("SELECT * FROM lessons ORDER BY day,start")]
+        return [
+            row(r) for r in c.execute(
+                "SELECT * FROM lessons ORDER BY day,start"
+            )
+        ]
 
 
 @app.post("/api/lessons")
 def add_lesson(d: Lesson, authorization: str = Header(default="")):
     need_admin(authorization)
     check_time(d)
+
     with db() as c:
-        cur = c.execute("INSERT INTO lessons(subject,grp,room,teacher,day,start,end,color) VALUES(?,?,?,?,?,?,?,?)",
-                        (d.subject, d.group, d.room, d.teacher, d.day, d.start, d.end, d.color))
-        return row(c.execute("SELECT * FROM lessons WHERE id=?", (cur.lastrowid,)).fetchone())
+        cur = c.execute(
+            """INSERT INTO lessons
+            (subject,grp,room,teacher,day,start,end,color)
+            VALUES(?,?,?,?,?,?,?,?)""",
+            (d.subject, d.group, d.room, d.teacher,
+             d.day, d.start, d.end, d.color)
+        )
+
+        return row(
+            c.execute(
+                "SELECT * FROM lessons WHERE id=?",
+                (cur.lastrowid,)
+            ).fetchone()
+        )
 
 
 @app.put("/api/lessons/{lid}")
-def edit_lesson(lid: int, d: Lesson, authorization: str = Header(default="")):
+def edit_lesson(
+    lid: int,
+    d: Lesson,
+    authorization: str = Header(default="")
+):
     need_admin(authorization)
     check_time(d)
+
     with db() as c:
-        cur = c.execute("UPDATE lessons SET subject=?,grp=?,room=?,teacher=?,day=?,start=?,end=?,color=? WHERE id=?",
-                        (d.subject, d.group, d.room, d.teacher, d.day, d.start, d.end, d.color, lid))
+        cur = c.execute(
+            """UPDATE lessons SET
+            subject=?,grp=?,room=?,teacher=?,
+            day=?,start=?,end=?,color=?
+            WHERE id=?""",
+            (d.subject, d.group, d.room, d.teacher,
+             d.day, d.start, d.end, d.color, lid)
+        )
+
         if cur.rowcount == 0:
             raise HTTPException(404, "Сабақ табылмады")
-        return row(c.execute("SELECT * FROM lessons WHERE id=?", (lid,)).fetchone())
+
+        return row(
+            c.execute(
+                "SELECT * FROM lessons WHERE id=?",
+                (lid,)
+            ).fetchone()
+        )
 
 
 @app.delete("/api/lessons/{lid}")
-def delete_lesson(lid: int, authorization: str = Header(default="")):
+def delete_lesson(
+    lid: int,
+    authorization: str = Header(default="")
+):
     need_admin(authorization)
+
     with db() as c:
         c.execute("DELETE FROM lessons WHERE id=?", (lid,))
+
     return Response(status_code=204)
 
 
-app.mount("/", StaticFiles(directory=os.path.join(BASE, "static"), html=True), name="static")
+app.mount(
+    "/",
+    StaticFiles(directory=os.path.join(BASE, "static"), html=True),
+    name="static"
+)
