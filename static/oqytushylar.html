@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Оқытушылар — Сабақ кестесі</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<footer>Студенттердің сабақ кестесі, 2026</footer>
+<script src="common.js"></script>
+<script>
+
+S.shell("Оқытушылар","Оқытушылардың апталық жүктемесі.");
+S.ready.then(()=>{
+document.getElementById("app").innerHTML=S.group(S.get().filter(i=>i.teacher),"teacher").map(([t,l])=>`<div class="card"><h3>${S.esc(t)}</h3><div class="muted">${l.length} сабақ, ${S.hours(l).toFixed(1)} сағат</div><p>Пәндер: ${[...new Set(l.map(i=>S.esc(i.subject)))].join(", ")}<br>Топтар: ${[...new Set(l.map(i=>S.esc(i.group)))].join(", ")}</p></div>`).join("").replace(/^/,'<div class="grid">')+"</div>";
+});
+</script>
+</body>
+</html>

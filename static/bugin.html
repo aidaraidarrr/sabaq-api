@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Бүгінгі сабақтар — Сабақ кестесі</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<footer>Студенттердің сабақ кестесі, 2026</footer>
+<script src="common.js"></script>
+<script>
+
+S.shell("Бүгінгі сабақтар","Бүгінгі күнге арналған кесте.");
+S.ready.then(()=>{
+const d=(new Date().getDay()+6)%7,n=new Date(),now=n.getHours()*60+n.getMinutes();
+const l=S.get().filter(i=>i.day===d).sort((a,b)=>S.toMin(a.start)-S.toMin(b.start));
+document.getElementById("app").innerHTML=`<h2>${S.DAYS[d]}</h2>`+(l.length?`<div class="grid">`+l.map(i=>{const st=now>=S.toMin(i.end)?"аяқталды":now>=S.toMin(i.start)?"қазір жүріп жатыр":"алда";return `<div class="card" style="border-left:5px solid ${S.esc(i.color)}"><h3>${S.esc(i.subject)}</h3><div>${i.start}–${i.end}, ${S.esc(i.group)}</div><div class="muted">${S.esc(i.teacher||"")} ${i.room?S.esc(i.room)+" ауд.":""}</div><b>${st}</b></div>`}).join("")+"</div>":`<div class="empty">Бүгін сабақ жоқ. Демалыңыз!</div>`);
+});
+</script>
+</body>
+</html>

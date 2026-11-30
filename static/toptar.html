@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Топтар — Сабақ кестесі</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<footer>Студенттердің сабақ кестесі, 2026</footer>
+<script src="common.js"></script>
+<script>
+
+S.shell("Топтар","Әр топтың апталық сабақтары.");
+S.ready.then(()=>{
+document.getElementById("app").innerHTML=S.group(S.get(),"group").map(([g,l])=>`<div class="card"><h3>${S.esc(g)}</h3><div class="muted">${l.length} сабақ, ${S.hours(l).toFixed(1)} сағат</div><ul>${l.sort((a,b)=>a.day-b.day||S.toMin(a.start)-S.toMin(b.start)).map(i=>`<li>${S.DAYS[i.day].slice(0,3)} ${i.start}: ${S.esc(i.subject)}</li>`).join("")}</ul></div>`).join("").replace(/^/,'<div class="grid">')+"</div>";
+});
+</script>
+</body>
+</html>

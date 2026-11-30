@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Кіру — Сабақ кестесі</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"><form id="f" class="card" style="max-width:380px;display:grid;gap:12px">
+<label>Логин<input id="u" required autocomplete="username"></label>
+<label>Құпия сөз<input id="p" type="password" required autocomplete="current-password"></label>
+<p id="m" role="alert" style="color:var(--danger);margin:0"></p>
+<button class="primary">Кіру</button></form></main>
+<footer>Студенттердің сабақ кестесі, 2026</footer>
+<script src="common.js"></script>
+<script>
+S.shell("Әкімші кіруі","Кестені басқару үшін логин мен құпия сөзді енгізіңіз.");
+document.getElementById("f").onsubmit=async e=>{e.preventDefault();const m=document.getElementById("m");m.textContent="";
+try{const r=await S.api("/login",{method:"POST",body:JSON.stringify({login:document.getElementById("u").value,password:document.getElementById("p").value})});localStorage.setItem("tok",r.token);location.href="kestesi.html"}catch(x){m.textContent=x.message}};
+</script>
+</body>
+</html>

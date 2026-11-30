@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Сабақ кестесі</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="kmain">
+<div class="bar">
+<label style="display:flex;flex-direction:row;align-items:center;gap:6px">Топ
+<select id="fGroup" aria-label="Топ бойынша сүзу"></select></label>
+<input id="q" type="search" placeholder="Пән немесе оқытушы іздеу" aria-label="Іздеу">
+<span class="sp"></span>
+<button id="theme" title="Тақырыпты ауыстыру">Қараңғы / жарық</button>
+<button class="primary" id="add">Сабақ қосу</button>
+</div>
+<div class="stats" id="stats"></div>
+<div class="scroll"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div>
+</main>
+
+<dialog id="dlg">
+<form id="form" method="dialog">
+<h2 id="dlgTitle" style="margin:0">Жаңа сабақ</h2>
+<label>Пән<input id="subject" required maxlength="60" placeholder="Мысалы: Математика"></label>
+<div class="row">
+<label>Топ<input id="group" required maxlength="20" placeholder="ИС-21"></label>
+<label>Аудитория<input id="room" maxlength="20" placeholder="305"></label>
+</div>
+<label>Оқытушы<input id="teacher" maxlength="60" placeholder="Т.А.Ә."></label>
+<div class="row">
+<label>Күні<select id="day"></select></label>
+<label>Түсі<div class="swatch"><input id="color" type="color" value="#0b7a75" aria-label="Түс"></div></label>
+</div>
+<div class="row">
+<label>Басталуы<input id="start" type="time" required value="09:00"></label>
+<label>Аяқталуы<input id="end" type="time" required value="10:30"></label>
+</div>
+<p id="warn" role="alert"></p>
+<div class="actions">
+<button type="button" class="danger" id="del" hidden>Жою</button>
+<button type="button" id="cancel">Болдырмау</button>
+<button type="submit" class="primary">Сақтау</button>
+</div>
+</form>
+</dialog>
+
+<script src="common.js"></script>
+<script>
+
+S.shell("Сабақ кестесі","Сабақтарды қосыңыз, өзгертіңіз және апталық кестені қараңыз.");
+S.ready.then(()=>{
+const DAYS=["Дүйсенбі","Сейсенбі","Сәрсенбі","Бейсенбі","Жұма","Сенбі","Жексенбі"];
+const KEY="sabaq-kestesi-v1";
+const $=id=>document.getElementById(id);
+let items=[],editId=null;
+const sample=[
+{id:1,subject:"Математика",group:"ИС-21",room:"305",teacher:"Әлиев А.",day:0,start:"09:00",end:"10:30",color:"#0b7a75"},
+{id:2,subject:"Бағдарламалау",group:"ИС-21",room:"214",teacher:"Нұрбекова С.",day:0,start:"11:00",end:"12:30",color:"#3b5bdb"},
+{id:3,subject:"Ағылшын тілі",group:"ИС-21",room:"118",teacher:"Смит Дж.",day:2,start:"09:00",end:"10:30",color:"#c2410c"},
+{id:4,subject:"Дерекқорлар",group:"ИС-22",room:"220",teacher:"Қасымов Е.",day:1,start:"10:00",end:"11:30",color:"#7c3aed"},
+{id:5,subject:"Физика",group:"ИС-22",room:"401",teacher:"Омарова Г.",day:3,start:"13:00",end:"14:30",color:"#b45309"}];
+function load(){items=S.get()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){}}
+const toMin=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
+function clashes(a,list){return list.filter(b=>b.id!==a.id&&b.day===a.day&&b.group===a.group&&toMin(a.start)<toMin(b.end)&&toMin(b.start)<toMin(a.end))}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function render(){
+const groups=[...new Set(items.map(i=>i.group))].sort();
+const cur=$("fGroup").value||"all";
+$("fGroup").innerHTML='<option value="all">Барлығы</option>'+groups.map(g=>`<option ${g===cur?"selected":""}>${esc(g)}</option>`).join("");
+const g=$("fGroup").value,q=$("q").value.trim().toLowerCase();
+const list=items.filter(i=>(g==="all"||i.group===g)&&(!q||(i.subject+" "+i.teacher).toLowerCase().includes(q)));
+const today=(new Date().getDay()+6)%7;
+$("head").innerHTML=DAYS.map((d,i)=>`<th class="${i===today?"today":""}">${d}</th>`).join("");
+$("body").innerHTML="<tr>"+DAYS.map((_,d)=>{
+const col=list.filter(i=>i.day===d).sort((a,b)=>toMin(a.start)-toMin(b.start));
+return "<td>"+col.map(i=>`<button class="lesson ${clashes(i,items).length?"clash":""}" style="--c:${i.color}" data-id="${i.id}"><b>${esc(i.subject)}</b>${i.start}–${i.end}<br><span>${esc(i.group)}${i.room?" · "+esc(i.room)+" ауд.":""}${i.teacher?"<br>"+esc(i.teacher):""}</span></button>`).join("")+"</td>"}).join("")+"</tr>";
+const hours=list.reduce((s,i)=>s+(toMin(i.end)-toMin(i.start))/60,0);
+const bad=list.filter(i=>clashes(i,items).length).length;
+$("stats").innerHTML=`<span>Сабақ: <b>${list.length}</b></span><span>Апталық сағат: <b>${hours.toFixed(1)}</b></span>${bad?`<span style="color:var(--danger)">Сәйкес келмейтін: <b>${bad}</b></span>`:""}`;
+if(!list.length)$("body").innerHTML=`<tr><td colspan="7" class="empty">Сабақ жоқ. «Сабақ қосу» батырмасын басыңыз.</td></tr>`;
+}
+function openDlg(item){
+editId=item?item.id:null;
+$("dlgTitle").textContent=item?"Сабақты өзгерту":"Жаңа сабақ";
+$("del").hidden=!item;$("warn").textContent="";
+const v=item||{subject:"",group:$("fGroup").value!=="all"?$("fGroup").value:"",room:"",teacher:"",day:0,start:"09:00",end:"10:30",color:"#0b7a75"};
+$("subject").value=v.subject;$("group").value=v.group;$("room").value=v.room;$("teacher").value=v.teacher;
+$("day").value=v.day;$("start").value=v.start;$("end").value=v.end;$("color").value=v.color;
+$("dlg").showModal();$("subject").focus();
+}
+$("day").innerHTML=DAYS.map((d,i)=>`<option value="${i}">${d}</option>`).join("");
+$("add").onclick=()=>openDlg(null);
+$("cancel").onclick=()=>$("dlg").close();
+$("body").onclick=e=>{const b=e.target.closest(".lesson");if(b&&S.isAdmin())openDlg(items.find(i=>i.id==b.dataset.id))};
+$("fGroup").onchange=render;$("q").oninput=render;
+$("del").onclick=async()=>{try{await S.api("/lessons/"+editId,{method:"DELETE"});await S.reload();load();$("dlg").close();render()}catch(e){fail(e)}};
+$("form").onsubmit=async e=>{
+e.preventDefault();
+const it={id:editId||Date.now(),subject:$("subject").value.trim(),group:$("group").value.trim(),room:$("room").value.trim(),teacher:$("teacher").value.trim(),day:+$("day").value,start:$("start").value,end:$("end").value,color:$("color").value};
+if(toMin(it.end)<=toMin(it.start)){$("warn").textContent="Аяқталу уақыты басталу уақытынан кейін болуы керек.";return}
+const c=clashes(it,items);
+if(c.length&&$("warn").dataset.ok!==it.start+it.end+it.day){$("warn").textContent=`Бұл топта сол уақытта «${c[0].subject}» сабағы бар. Қайта «Сақтау» батырмасын басып, растаңыз.`;$("warn").dataset.ok=it.start+it.end+it.day;return}
+$("warn").dataset.ok="";
+try{await(editId?S.api("/lessons/"+editId,{method:"PUT",body:JSON.stringify(it)}):S.api("/lessons",{method:"POST",body:JSON.stringify(it)}));await S.reload();load();$("dlg").close();render()}catch(e){fail(e)}
+};
+$("theme").onclick=()=>{const r=document.documentElement;const dark=getComputedStyle(r).colorScheme==="dark"||r.dataset.theme==="dark";r.dataset.theme=dark?"light":"dark"};
+function fail(e){alert(e.message);if(e.status===401)S.logout()}
+load();render();if(!S.isAdmin())$("add").hidden=true;
+});
+</script>
+</body>
+</html>

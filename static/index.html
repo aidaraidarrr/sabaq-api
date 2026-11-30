@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Студенттердің сабақ кестесі — Сабақ кестесі</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<footer>Студенттердің сабақ кестесі, 2026</footer>
+<script src="common.js"></script>
+<script>
+
+S.shell("Студенттердің сабақ кестесі","Сабақтарды бір жерден басқарыңыз.");
+S.ready.then(()=>{
+const l=S.get();
+document.getElementById("app").innerHTML=`<div class="grid">
+<div class="card"><div class="big">${l.length}</div>сабақ</div>
+<div class="card"><div class="big">${S.group(l,"group").length}</div>топ</div>
+<div class="card"><div class="big">${S.group(l.filter(i=>i.teacher),"teacher").length}</div>оқытушы</div>
+<div class="card"><div class="big">${S.hours(l).toFixed(1)}</div>апталық сағат</div></div>
+<h2>Бөлімдер</h2><div class="grid">
+<a class="card" href="kestesi.html"><h3>Сабақ кестесі</h3><span class="muted">Сабақ қосу, өзгерту, жою</span></a>
+<a class="card" href="bugin.html"><h3>Бүгін</h3><span class="muted">Бүгінгі сабақтар мен күйі</span></a>
+<a class="card" href="toptar.html"><h3>Топтар</h3><span class="muted">Әр топтың сабақтары</span></a>
+<a class="card" href="oqytushylar.html"><h3>Оқытушылар</h3><span class="muted">Оқытушылардың жүктемесі</span></a>
+<a class="card" href="biz.html"><h3>Біз туралы</h3><span class="muted">Сайт және нұсқаулық</span></a></div>`;
+});
+</script>
+</body>
+</html>
