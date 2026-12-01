@@ -1,71 +1,131 @@
 <!DOCTYPE html>
 <html lang="kk">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Студенттер тізімі</title>
-    <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Студенттер</title>
+<script src="common.js"></script>
+<style>
+body{font-family:Arial;background:#f4f6fa;margin:0;padding:20px}
+main{max-width:900px;margin:25px auto;background:white;padding:20px;border-radius:12px}
+h2{color:#222}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px;border-bottom:1px solid #ddd;text-align:left}
+th{background:#eef2f7}
+button{padding:8px 12px;border:0;border-radius:6px;background:#3157c9;color:white;cursor:pointer}
+</style>
 </head>
 <body>
-
-<main id="app">
-    <h2>Тіркелген студенттер</h2>
-    <h3 id="total">Жүктелуде...</h3>
-    <div id="students"></div>
+<main>
+<h2>Тіркелген студенттер</h2>
+<p id="total">Жүктелуде...</p>
+<table>
+<thead>
+<tr>
+<th>№</th>
+<th>Аты-жөні</th>
+<th>Логин</th>
+<th>Тіркелген күні</th>
+<th>Әрекет</th>
+</tr>
+</thead>
+<tbody id="students"></tbody>
+</table>
 </main>
 
-<script src="common.js"></script>
 <script>
-S.shell("Әкімші панелі", "Студенттерді басқару");
+async function loadStudents(){
+    const token = sessionStorage.getItem("tok");
 
-async function loadStudents() {
-    const box = document.getElementById("students");
-
-    if (!S.isAdmin()) {
-        box.textContent = "Бұл бөлім тек әкімшіге арналған.";
+    if(!token){
+        document.getElementById("total").textContent =
+            "Алдымен әкімші ретінде кіріңіз";
         return;
     }
 
-    try {
-        const data = await S.api("/admin/students");
-
-        document.getElementById("total").textContent =
-            "Студенттер саны: " + data.total;
-
-        box.innerHTML = data.students.map(s => `
-            <div class="card" style="padding:15px;margin:12px 0">
-                <h3>${S.esc(s.fullname)}</h3>
-                <p>Логин: ${S.esc(s.login)}</p>
-                <button onclick="changePassword(${s.id})">
-                    Құпиясөзді жаңарту
-                </button>
-            </div>
-        `).join("") || "Әзірге студент тіркелмеген.";
-
-    } catch (e) {
-        box.textContent = e.message;
-    }
-}
-
-async function changePassword(id) {
-    const password = prompt("Жаңа құпиясөзді енгізіңіз (8 таңбадан кем емес):");
-
-    if (!password) return;
-
-    try {
-        await S.api("/admin/students/" + id + "/password", {
-            method: "PUT",
-            body: JSON.stringify({new_password: password})
+    try{
+        const response = await fetch("/api/admin/students",{
+            headers:{
+                "Authorization":"Bearer "+token
+            }
         });
 
-        alert("Құпиясөз жаңартылды!");
-    } catch (e) {
-        alert(e.message);
+        if(!response.ok){
+            throw new Error("Студенттер тізімін алу мүмкін болмады");
+        }
+
+        const data = await response.json();
+
+        document.getElementById("total").textContent =
+            "Барлық студент саны: "+data.total;
+
+        const tbody = document.getElementById("students");
+        tbody.innerHTML = "";
+
+        data.students.forEach((s,index)=>{
+            const tr = document.createElement("tr");
+
+            const values = [
+                index+1,
+                s.fullname,
+                s.login,
+                s.created_at || "Белгісіз"
+            ];
+
+            values.forEach(value=>{
+                const td = document.createElement("td");
+                td.textContent = value;
+                tr.appendChild(td);
+            });
+
+            const action = document.createElement("td");
+            const button = document.createElement("button");
+            button.textContent = "Құпиясөзді жаңарту";
+
+            button.onclick = async ()=>{
+                const password = prompt(
+                    "Жаңа құпиясөзді енгізіңіз (кемінде 8 таңба):"
+                );
+
+                if(!password) return;
+
+                if(password.length < 8){
+                    alert("Құпиясөз кемінде 8 таңба болуы керек");
+                    return;
+                }
+
+                const result = await fetch(
+                    "/api/admin/students/"+s.id+"/password",
+                    {
+                        method:"PUT",
+                        headers:{
+                            "Content-Type":"application/json",
+                            "Authorization":"Bearer "+token
+                        },
+                        body:JSON.stringify({
+                            new_password:password
+                        })
+                    }
+                );
+
+                if(result.ok){
+                    alert("Құпиясөз жаңартылды");
+                }else{
+                    alert("Қате шықты");
+                }
+            };
+
+            action.appendChild(button);
+            tr.appendChild(action);
+            tbody.appendChild(tr);
+        });
+
+    }catch(error){
+        document.getElementById("total").textContent = error.message;
     }
 }
 
 loadStudents();
 </script>
-
 </body>
 </html>
