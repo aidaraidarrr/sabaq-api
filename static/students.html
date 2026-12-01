@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Студенттер тізімі</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="app">
+    <h2>Тіркелген студенттер</h2>
+    <h3 id="total">Жүктелуде...</h3>
+    <div id="students"></div>
+</main>
+
+<script src="common.js"></script>
+<script>
+S.shell("Әкімші панелі", "Студенттерді басқару");
+
+async function loadStudents() {
+    const box = document.getElementById("students");
+
+    if (!S.isAdmin()) {
+        box.textContent = "Бұл бөлім тек әкімшіге арналған.";
+        return;
+    }
+
+    try {
+        const data = await S.api("/admin/students");
+
+        document.getElementById("total").textContent =
+            "Студенттер саны: " + data.total;
+
+        box.innerHTML = data.students.map(s => `
+            <div class="card" style="padding:15px;margin:12px 0">
+                <h3>${S.esc(s.fullname)}</h3>
+                <p>Логин: ${S.esc(s.login)}</p>
+                <button onclick="changePassword(${s.id})">
+                    Құпиясөзді жаңарту
+                </button>
+            </div>
+        `).join("") || "Әзірге студент тіркелмеген.";
+
+    } catch (e) {
+        box.textContent = e.message;
+    }
+}
+
+async function changePassword(id) {
+    const password = prompt("Жаңа құпиясөзді енгізіңіз (8 таңбадан кем емес):");
+
+    if (!password) return;
+
+    try {
+        await S.api("/admin/students/" + id + "/password", {
+            method: "PUT",
+            body: JSON.stringify({new_password: password})
+        });
+
+        alert("Құпиясөз жаңартылды!");
+    } catch (e) {
+        alert(e.message);
+    }
+}
+
+loadStudents();
+</script>
+
+</body>
+</html>
