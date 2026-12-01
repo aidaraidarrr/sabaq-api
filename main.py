@@ -267,8 +267,8 @@ def get_students(authorization: str = Header(default="")):
             for s in students
         ]
     }
-    class PasswordReset(BaseModel):
-    new_password: str = Field(min_length=8, max_length=100)
+   class PasswordReset(BaseModel):
+           new_password: str = Field(min_length=8, max_length=100)
 
 
 @app.put("/api/admin/students/{uid}/password")
@@ -301,8 +301,6 @@ def list_lessons():
                 "SELECT * FROM lessons ORDER BY day,start"
             )
         ]
-
-
 @app.post("/api/lessons")
 def add_lesson(d: Lesson, authorization: str = Header(default="")):
     need_admin(authorization)
