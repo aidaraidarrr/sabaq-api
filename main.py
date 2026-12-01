@@ -245,7 +245,54 @@ def login(d: Login):
         "role": "student"
     }
 
+@app.get("/api/admin/students")
+def get_students(authorization: str = Header(default="")):
+    need_admin(authorization)
 
+    with db() as c:
+        students = c.execute("""
+            SELECT id, fullname, login
+            FROM users
+            ORDER BY id DESC
+        """).fetchall()
+
+    return {
+        "total": len(students),
+        "students": [
+            {
+                "id": s["id"],
+                "fullname": s["fullname"],
+                "login": s["login"]
+            }
+            for s in students
+        ]
+    }
+    class PasswordReset(BaseModel):
+    new_password: str = Field(min_length=8, max_length=100)
+
+
+@app.put("/api/admin/students/{uid}/password")
+def reset_student_password(
+    uid: int,
+    d: PasswordReset,
+    authorization: str = Header(default="")
+):
+    need_admin(authorization)
+
+    salt = secrets.token_hex(16)
+    hashed = password_hash(d.new_password, salt)
+
+    with db() as c:
+        cur = c.execute("""
+            UPDATE users
+            SET password_hash=?, salt=?
+            WHERE id=?
+        """, (hashed, salt, uid))
+
+        if cur.rowcount == 0:
+            raise HTTPException(404, "Студент табылмады")
+
+    return {"message": "Құпиясөз жаңартылды"}
 @app.get("/api/lessons")
 def list_lessons():
     with db() as c:
