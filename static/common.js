@@ -50,7 +50,9 @@ const S = (() => {
             ["oqytushylar.html", "Оқытушылар"],
             ["biz.html", "Біз туралы"]
         ];
-
+if (role() === "admin") {
+    P.push(["students.html", "Тіркелген студенттер"]);
+}
         const links = P.map(([h, n]) =>
             `<a href="${h}"${h === cur ? ' aria-current="page"' : ""}>${n}</a>`
         ).join("");
