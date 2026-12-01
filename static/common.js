@@ -68,7 +68,8 @@ const S = (() => {
             ["oqytushylar.html", "Оқытушылар"],
             ["biz.html", "Біз туралы"]
         ];
-
+       console.log("ROLE:", role());
+       console.log("TOKEN:", tok());
         if (role() === "admin") {
             P.push(["students.html", "Студенттер"]);
         }
