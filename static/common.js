@@ -43,6 +43,7 @@ const S = (() => {
         }
 
         const P = [
+            ["students.html","Студенттер"],
             ["index.html", "Басты бет"],
             ["kestesi.html", "Сабақ кестесі"],
             ["bugin.html", "Бүгін"],
