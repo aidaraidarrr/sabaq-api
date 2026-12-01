@@ -268,9 +268,7 @@ def get_students(authorization: str = Header(default="")):
         ]
     }
    class PasswordReset(BaseModel):
-           new_password: str = Field(min_length=8, max_length=100)
-
-
+    new_password: str = Field(min_length=8, max_length=100)
 @app.put("/api/admin/students/{uid}/password")
 def reset_student_password(
     uid: int,
@@ -283,20 +281,17 @@ def reset_student_password(
     hashed = password_hash(d.new_password, salt)
 
     with db() as c:
-        cur = c.execute("""
-            UPDATE users
-            SET password_hash=?, salt=?
-            WHERE id=?
-        """, (hashed, salt, uid))
-
+        cur = c.execute(
+            "UPDATE users SET password_hash=?, salt=? WHERE id=?",
+            (hashed, salt, uid)
+        )
         if cur.rowcount == 0:
             raise HTTPException(404, "Студент табылмады")
-
-    return {"message": "Құпиясөз жаңартылды"}
+            return {"message": "Құпиясөз жаңартылды"}
 @app.get("/api/lessons")
 def list_lessons():
     with db() as c:
-        return [
+         return [
             row(r) for r in c.execute(
                 "SELECT * FROM lessons ORDER BY day,start"
             )
